@@ -1266,7 +1266,6 @@ TEST_PAGE_BLACKLIST = """\
  برده گی||بردگی
 == القاب ==
 * \\(ص\\)||القاب‌ممنوع
-* شاهنشاه||القاب‌ممنوع
 * جناب آقای?||القاب‌ممنوع
 * شهید شد||القاب‌ممنوع
 * دام ظله||القاب‌ممنوع
@@ -1286,8 +1285,7 @@ SHOULD_BE_REPORTED = [
     # القاب
     ("* متن (ص) و شاهنشاه متن و دامِ ظلهٔ متن",
      [(IssueType.FORBIDDEN_HONORIFIC, "(ص)"),
-      (IssueType.FORBIDDEN_HONORIFIC, "دام ظله"),
-      (IssueType.FORBIDDEN_HONORIFIC, "شاهنشاه")]),
+      (IssueType.FORBIDDEN_HONORIFIC, "دام ظله")]),
     ("* علی شهید شد.", [(IssueType.FORBIDDEN_HONORIFIC, "شهید شد")]),
     ("* جناب آقای فلانی", [(IssueType.FORBIDDEN_HONORIFIC, "جناب آقای")]),
     # نویسهٔ ویکی
