@@ -1196,6 +1196,59 @@ class TestHtmlOutput(unittest.TestCase):
         self.assertEqual([f["word"] for f in output["result"] if f["type"] == 8], ["شیر"])
 
 
+class TestReportedIssueCases(unittest.TestCase):
+
+    def test_repeated_letters_word_is_a_typo(self):
+        """متن کتاببببب متن: a word that is in no dictionary and that the spell checker
+        rejects is reported as a typo, even though it starts with a known word.
+        Passes when کتاببببب is the only typo. Fails when it is accepted (e.g. by
+        affix stripping or the compound check) or when کتاب/متن are reported.
+        """
+        ref = make_static_ref()
+        findings = check("متن کتاببببب متن", ref, FakeSpellChecker(valid_words=["متن"]))
+        self.assertEqual(words_of(findings, IssueType.TYPO), ["کتاببببب"])
+
+    def test_repeated_letters_word_is_not_a_typo_if_spellchecker_accepts_it(self):
+        """The same sentence, but the spell checker accepts the word. Passes when there
+        is no finding. Fails when the dictionaries alone make it a typo.
+        """
+        findings = check("متن کتاببببب متن", make_static_ref(),
+                         FakeSpellChecker(valid_words=["متن", "کتاببببب"]))
+        self.assertEqual(issues_of(findings, IssueType.TYPO), [])
+
+    def test_quotation_mark_missing_before_a_link_and_a_digit(self):
+        """متن «متن ۱ [[متن]] متن: an opening « is never closed. Passes when one
+        MISSING_QUOTATION_MARK finding with the text after the « is reported, with
+        the link replaced by its text. Fails when it is missed.
+        """
+        findings = check("متن «متن ۱ [[متن]] متن", make_static_ref(),
+                         FakeSpellChecker(valid_words=["متن"]))
+        self.assertEqual(words_of(findings, IssueType.MISSING_QUOTATION_MARK),
+                         ["«متن ۱ متن متن"])
+
+    def test_honorific_inside_a_link_is_not_reported(self):
+        """[[مسجد امام اصفهان]]: امام is an honorific, but here it is part of the
+        title of a page. Passes when there is no finding. Fails when the honorific is
+        reported for text inside a link.
+        """
+        ref = make_ref(honorific_patterns=["امام"])
+        for text in ("[[مسجد امام اصفهان]]", "[[مسجد امام اصفهان|مسجد امام]]",
+                     "[[مسجد|مسجد امام]]"):
+            with self.subTest(text=text):
+                findings = check(text, ref, FakeSpellChecker(
+                    valid_words=["مسجد", "امام", "اصفهان"]))
+                self.assertEqual(issues_of(findings, IssueType.FORBIDDEN_HONORIFIC), [])
+
+    def test_honorific_outside_a_link_is_still_reported(self):
+        """Passes when امام next to a link is reported. Fails when links hide honorifics
+        elsewhere in the sentence.
+        """
+        ref = make_ref(honorific_patterns=["امام"])
+        findings = check("امام [[مسجد امام اصفهان]]", ref, FakeSpellChecker(
+            valid_words=["مسجد", "امام", "اصفهان"]))
+        self.assertEqual(words_of(findings, IssueType.FORBIDDEN_HONORIFIC), ["امام"])
+
+
 class TestWikitextCleaning(unittest.TestCase):
 
     def test_clean_wikitext_piped_link(self):

@@ -1178,10 +1178,14 @@ def find_issues(page_title: str, wikitext: str, html: str,
     prose_without_parentheses = re.sub(r"[()]", " ", prepared.prose_with_links)
     prose_without_quotations = re.sub(r"«[^»]+»", " ", prose_without_parentheses)
     prose_without_quote_marks = prose_without_parentheses.replace("»", " ").replace("«", " ")
+    # Honorifics are not looked for in links: the text of a link is the title
+    # of a page (e.g. [[مسجد امام اصفهان]]), not a way of addressing someone.
+    prose_without_links = re.sub(r"[()]", " ", prepared.prose)
+    honorific_prose = re.sub(r"«[^»]+»", " ", prose_without_links)
 
     findings += by_word(find_listed_words(
         ref.honorific_patterns, IssueType.FORBIDDEN_HONORIFIC,
-        prose_without_quotations, page_title))
+        honorific_prose, page_title))
     slang_findings, slang_words = find_pattern_matches(
         ref.slang_patterns, IssueType.INFORMAL_PHRASE, prose_without_quotations, spellchecker)
     findings += by_word(slang_findings)
