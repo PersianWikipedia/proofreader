@@ -5,6 +5,7 @@
 #
 # Distributed under the terms of the MIT license.
 import os
+from functools import lru_cache
 
 try:
     import hunspell
@@ -12,6 +13,19 @@ try:
     hunspell_available = True
 except Exception:
     hunspell_available = False
+
+
+DICTIONARY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dict")
+
+
+@lru_cache(maxsize=1)
+def _get_hunspell():
+    """Creates the Hunspell object once, since loading the dictionary is slow
+    (it used to be loaded again for every single word)."""
+    return hunspell.HunSpell(
+        os.path.join(DICTIONARY_DIR, "fa_IR.dic"),
+        os.path.join(DICTIONARY_DIR, "fa_IR.aff"),
+    )
 
 
 def suggest(word: str) -> list[str]:
@@ -29,10 +43,7 @@ def suggest(word: str) -> list[str]:
     if hunspell_available is False:
         return []
 
-    base_path = os.getcwd() + "/dict/"
-    hobj = hunspell.HunSpell(base_path + "fa_IR.dic", base_path + "fa_IR.aff")
-
-    return hobj.suggest(word)
+    return _get_hunspell().suggest(word)
 
 
 def valid(word: str) -> bool:
@@ -49,10 +60,7 @@ def valid(word: str) -> bool:
     if hunspell_available is False:
         return True
 
-    base_path = os.getcwd() + "/dict/"
-    hobj = hunspell.HunSpell(base_path + "fa_IR.dic", base_path + "fa_IR.aff")
-
-    return hobj.spell(word)
+    return _get_hunspell().spell(word)
 
 
 if __name__ == "__main__":
