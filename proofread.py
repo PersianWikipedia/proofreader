@@ -683,6 +683,8 @@ class PreparedText:
         prose: Persian text without diacritics. Still has « » and parentheses.
         words: Distinct words to check, sorted. Words that are fully vocalized
             (Arabic quotations) and words of the page title are excluded.
+        prose_with_links: Like `prose`, but with the displayed text of
+            wikilinks. Used by the checks for listed words and patterns.
         word_counts: How many times each word occurs in the prose.
         vocalized_words: Words with many diacritics, which are Arabic
             quotations and are not checked (diacritics removed).
@@ -691,6 +693,7 @@ class PreparedText:
     words: list
     word_counts: Counter
     vocalized_words: list
+    prose_with_links: str = ""
 
 
 def find_vocalized_words(text: str, minimum_marks: int = 3) -> list[str]:
@@ -716,19 +719,34 @@ def find_vocalized_words(text: str, minimum_marks: int = 3) -> list[str]:
     return result
 
 
-def extract_prose(wikitext: str) -> str:
+def _strip_links(text: str) -> str:
+    """Replaces wikilinks by their displayed text. Links with a namespace or
+    interwiki prefix (files, categories, other wikis, ...) are dropped
+    altogether, because their content is not prose."""
+    def replace(match):
+        target, _, label = match.group(1).partition('|')
+        if ':' in target:
+            return ' '
+        return ' ' + (label or target).split('|')[-1] + ' '
+    return re.sub(r'\[\[([^\[\]]*?)\]\]', replace, text)
+
+
+def extract_prose(wikitext: str, keep_link_text: bool = False) -> str:
     """Strips everything that is not Persian prose from wikitext: templates,
     links, tags, URLs, categories, Latin text, digits and punctuation.
 
     Args:
         wikitext (str): Wikitext of a page
+        keep_link_text (bool): Keep the displayed text of ordinary wikilinks
+            instead of dropping the links (files and categories are always
+            dropped).
 
     Returns:
         str: Persian words separated by single spaces. Diacritics are kept,
         and so are parentheses and « ».
     """
     text = _NON_PROSE_TAGS_REGEX.sub('', wikitext)
-    text = re.sub(r'\[\[[^\[]*?\]\]', ' ', text)  # links, file embeds, categories
+    text = _strip_links(text) if keep_link_text else re.sub(r'\[\[[^\[]*?\]\]', ' ', text)
     # sections explicitly marked as Arabic, English, ... via templates
     text = re.sub(r'\{\{(?:عربی|شروع عربی|آغاز عربی)\}\}([\s\S]*?)\{\{(?:پایان عربی)\}\}', '', text)
     text = re.sub(r'\{\{(?:به .+?|به انگلیسی|انگلیسی|عربی|حدیث|به عربی|به اردو|اردو|lang\-[au]r)[\s\S]*?\}\}', '', text)
@@ -795,7 +813,8 @@ def prepare_text(wikitext: str, ignore_pattern: str, page_title: str) -> Prepare
     all_words = text.strip().split(' ')
     excluded = set(vocalized_words) | title_variants(page_title)
     words = sorted(set(all_words) - excluded)
-    return PreparedText(prose, words, Counter(all_words), vocalized_words)
+    prose_with_links = _ALL_MARKS_REGEX.sub('', extract_prose(wikitext, keep_link_text=True))
+    return PreparedText(prose, words, Counter(all_words), vocalized_words, prose_with_links)
 
 
 # ---------------------------------------------------------------------------
@@ -1155,8 +1174,10 @@ def find_issues(page_title: str, wikitext: str, html: str,
     syntax_errors, unbalanced_quotes = find_wikitext_syntax_errors(page_text)
 
     # Stage 3. Text inside « » is a quotation and is exempt from some checks.
-    prose_without_quotations = re.sub(r"«[^»]+»", " ", prepared.prose)
-    prose_without_quote_marks = prepared.prose.replace("»", " ").replace("«", " ")
+    # Parentheses are separators too: "(word)" is the word `word`.
+    prose_without_parentheses = re.sub(r"[()]", " ", prepared.prose_with_links)
+    prose_without_quotations = re.sub(r"«[^»]+»", " ", prose_without_parentheses)
+    prose_without_quote_marks = prose_without_parentheses.replace("»", " ").replace("«", " ")
 
     findings += by_word(find_listed_words(
         ref.honorific_patterns, IssueType.FORBIDDEN_HONORIFIC,
