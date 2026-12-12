@@ -50,6 +50,13 @@ def make_ref(common="", dictionary="", **kwargs):
     )
 
 
+def make_static_ref(blacklist="", whitelist=""):
+    """Loads the real, static reference files, but replaces the two files that
+    are refreshed from the wiki (blacklist and whitelist) with the given text,
+    so the test doesn't depend on the current state of the wiki."""
+    return proofread.load_ref_data(blacklist_text=blacklist, whitelist_text=whitelist)
+
+
 def issues_of(findings, issue_type):
     return [f for f in findings if f["type"] == issue_type]
 
@@ -454,6 +461,19 @@ class TestBlacklistParsing(unittest.TestCase):
         self.assertEqual(ref.profanity_patterns, ["(بد)"])
         self.assertEqual(ref.past_verbs_pattern, "(رفت)")
         self.assertEqual(ref.present_verbs_pattern, "(رو)")
+
+    def test_static_wiki_text_replaces_wiki_based_files(self):
+        ref = make_static_ref(blacklist=" غلطی||درستی\n", whitelist="* واژهٔ‌تازه\n")
+        self.assertEqual(ref.known_misspellings["غلطی"], "درستی")
+        self.assertEqual(len(ref.known_misspellings), 2)  # plus the Arabic ي variant
+        self.assertIn("واژهٔ‌تازه", ref.common_words)
+        self.assertIn("ایران", ref.common_words)  # other files are still the real ones
+        self.assertGreater(len(ref.dictionary_words), 1000)
+
+    def test_static_wiki_text_in_a_full_check(self):
+        ref = make_static_ref(blacklist=" انها||آنها\n")
+        findings = check("انها رفتند", ref, FakeSpellChecker(valid_words=["رفتند"]))
+        self.assertEqual(words_of(findings, IssueType.KNOWN_MISSPELLING), ["انها"])
 
     def test_real_data_files_load(self):
         ref = proofread.load_ref_data()

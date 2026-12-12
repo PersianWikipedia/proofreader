@@ -576,11 +576,21 @@ def parse_blacklist(blacklist_text: str) -> tuple[list[str], dict]:
     return honorifics, misspellings
 
 
-def load_ref_data(data_dir: Path = DATA_DIR) -> ReferenceData:
+def load_ref_data(data_dir: Path = DATA_DIR,
+                  blacklist_text: Optional[str] = None,
+                  whitelist_text: Optional[str] = None) -> ReferenceData:
     """Loads all reference data from the data directory.
+
+    The blacklist and whitelist files are refreshed from the wiki by
+    `update_ref_data`, so they change over time. Tests can pin them by passing
+    their content directly instead of reading the files.
 
     Args:
         data_dir (Path): Directory of the data files
+        blacklist_text (str, optional): Content to use instead of
+            `user_provided_blacklist.txt`.
+        whitelist_text (str, optional): Content to use instead of
+            `user_provided_whitelist.txt`.
 
     Returns:
         ReferenceData: The loaded data
@@ -588,7 +598,8 @@ def load_ref_data(data_dir: Path = DATA_DIR) -> ReferenceData:
     def read(file_name: str) -> str:
         return (Path(data_dir) / file_name).read_text(encoding="utf-8")
 
-    honorifics, misspellings = parse_blacklist(read('user_provided_blacklist.txt'))
+    honorifics, misspellings = parse_blacklist(
+        read('user_provided_blacklist.txt') if blacklist_text is None else blacklist_text)
 
     slang_patterns = []
     for line in read('slang_regex.txt').split('\n'):
@@ -597,7 +608,7 @@ def load_ref_data(data_dir: Path = DATA_DIR) -> ReferenceData:
         if line.strip().startswith('*'):
             slang_patterns.append(re.sub(r'^\*', '', line))
 
-    whitelist = read('user_provided_whitelist.txt')
+    whitelist = read('user_provided_whitelist.txt') if whitelist_text is None else whitelist_text
     whitelist = whitelist.replace('* ', '').replace('*', '').replace('\r', '').strip()
     common_words = read('most_word_dict.txt').replace('\r', '') + '\n' + whitelist
 
