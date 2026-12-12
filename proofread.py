@@ -1174,14 +1174,22 @@ def find_issues(page_title: str, wikitext: str, html: str,
     syntax_errors, unbalanced_quotes = find_wikitext_syntax_errors(page_text)
 
     # Stage 3. Text inside « » is a quotation and is exempt from some checks.
-    # Parentheses are separators too: "(word)" is the word `word`.
-    prose_without_parentheses = re.sub(r"[()]", " ", prepared.prose_with_links)
-    prose_without_quotations = re.sub(r"«[^»]+»", " ", prose_without_parentheses)
-    prose_without_quote_marks = prose_without_parentheses.replace("»", " ").replace("«", " ")
+    # Entries may contain parentheses (e.g. "(ص)"), but "(word)" must also
+    # match the entry `word`. So each text is searched in two forms, with the
+    # parentheses kept and with them replaced by spaces, joined by a newline
+    # so that no phrase can match across the seam.
+    def both_forms(text):
+        return text + "\n" + re.sub(r"[()]", " ", text)
+
+    def without_quotations(text):
+        return re.sub(r"«[^»]+»", " ", text)
+
+    prose_with_links = prepared.prose_with_links
+    prose_without_quotations = both_forms(without_quotations(prose_with_links))
+    prose_without_quote_marks = both_forms(prose_with_links.replace("»", " ").replace("«", " "))
     # Honorifics are not looked for in links: the text of a link is the title
     # of a page (e.g. [[مسجد امام اصفهان]]), not a way of addressing someone.
-    prose_without_links = re.sub(r"[()]", " ", prepared.prose)
-    honorific_prose = re.sub(r"«[^»]+»", " ", prose_without_links)
+    honorific_prose = both_forms(without_quotations(prepared.prose))
 
     findings += by_word(find_listed_words(
         ref.honorific_patterns, IssueType.FORBIDDEN_HONORIFIC,

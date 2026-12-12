@@ -1249,6 +1249,173 @@ class TestReportedIssueCases(unittest.TestCase):
         self.assertEqual(words_of(findings, IssueType.FORBIDDEN_HONORIFIC), ["امام"])
 
 
+# ---------------------------------------------------------------------------
+# The tests of the test page ویکی‌پدیا:اشتباه‌یاب/تست
+# ---------------------------------------------------------------------------
+# The wikitext and the HTML below are copies of that page (typed in here, so the
+# tests never touch the wiki). The page has a section of things that must be
+# reported ("اشتباه") and a section of things that must not ("درست"). The
+# section about exceptions ("استثنا") is not covered yet.
+
+TEST_PAGE_TITLE = "ویکی‌پدیا:اشتباه‌یاب/تست"
+
+# The entries of the wiki-based blacklist that the test page relies on.
+TEST_PAGE_BLACKLIST = """\
+== غلط املایی ==
+ ارتقاع||ارتقاء
+ برده گی||بردگی
+== القاب ==
+* \\(ص\\)||القاب‌ممنوع
+* شاهنشاه||القاب‌ممنوع
+* جناب آقای?||القاب‌ممنوع
+* شهید شد||القاب‌ممنوع
+* دام ظله||القاب‌ممنوع
+* امام||القاب‌ممنوع
+"""
+
+# Wikitext of the sections, one list item per case. Each case is
+# (wikitext, expected findings as (issue type, word) pairs).
+SHOULD_BE_REPORTED = [
+    # غلط املایی
+    ("ارتقاع متن", [(IssueType.KNOWN_MISSPELLING, "ارتقاع")]),
+    ("* متن ارتقاع", [(IssueType.KNOWN_MISSPELLING, "ارتقاع")]),
+    ("*متن ارتقاع متن", [(IssueType.KNOWN_MISSPELLING, "ارتقاع")]),
+    ("* برده گی", [(IssueType.KNOWN_MISSPELLING, "برده گی")]),
+    # اشتباه تایپی
+    ("* متن کتاببببب متن", [(IssueType.TYPO, "کتاببببب")]),
+    # القاب
+    ("* متن (ص) و شاهنشاه متن و دامِ ظلهٔ متن",
+     [(IssueType.FORBIDDEN_HONORIFIC, "(ص)"),
+      (IssueType.FORBIDDEN_HONORIFIC, "دام ظله"),
+      (IssueType.FORBIDDEN_HONORIFIC, "شاهنشاه")]),
+    ("* علی شهید شد.", [(IssueType.FORBIDDEN_HONORIFIC, "شهید شد")]),
+    ("* جناب آقای فلانی", [(IssueType.FORBIDDEN_HONORIFIC, "جناب آقای")]),
+    # نویسهٔ ویکی
+    ("* [[متن", [(IssueType.WIKITEXT_SYNTAX, "[[")]),
+    # نویسهٔ غیرفارسی
+    ("يکی", [(IssueType.NONSTANDARD_CHARACTER, "يکی")]),
+    ("* ﻤﻥ", [(IssueType.NONSTANDARD_CHARACTER, "ﻤﻥ")]),
+    # عبارت غیررسمی
+    ("*ایشون می‌گذرن", [(IssueType.INFORMAL_PHRASE, "ایشون"),
+                        (IssueType.INFORMAL_PHRASE, "می\u200cگذرن")]),
+    # فحاشی
+    ("* او مردک کثافت است", [(IssueType.SUSPECTED_PROFANITY, "مردک"),
+                            (IssueType.SUSPECTED_PROFANITY, "کثافت")]),
+    # گیومه نامتقارن
+    ("* متن «متن ۱ [[متن]] متن", [(IssueType.MISSING_QUOTATION_MARK, "«متن ۱ متن متن")]),
+    ("* متن «بد و «متن خوب»", [(IssueType.MISSING_QUOTATION_MARK, "«بد و ")]),
+    ("* متن «درست» و نادرست»", [(IssueType.MISSING_QUOTATION_MARK, " و نادرست»")]),
+    ("* متن «[[نادرست]] و «[[چهارم درست|درست]]»",
+     [(IssueType.MISSING_QUOTATION_MARK, "«نادرست و ")]),
+    # پیشوند
+    ("*همکشور", [(IssueType.TYPO, "همکشور")]),
+    ("*هزارآفرین", [(IssueType.TYPO, "هزارآفرین")]),
+]
+
+SHOULD_NOT_BE_REPORTED = [
+    "* فلسطینیها",
+    # القاب
+    "* من شهادت دادم که شهید علی  را در خواب دیدم.",
+    "* القاب درون نقل قول: وی گفت «علی (ع) در نجف شهید گشت.»",
+    "* {{به عربی|شهادت رسید}}",
+    "* [[مسجد امام اصفهان]]",
+    # عامیانه
+    "* وی گفت «اینجوری بی‌خیال».",
+    # فحاشی
+    "* وی گفت «من احمق نیستم».",
+    # درون متن عربی
+    "{{آغاز عربی}}\nمسمسمسمپسزشزسکمپط\nسخیتخسیتس\nسمزططپز\n{{پایان عربی}}",
+    "*وَعَجْزی عَنِ الاْنْتِصارِ مِمَّنْ قَصَدَنی بِمُحارَبَتِهِ وَوَحْدَتی ",
+    # کلمه دارای فاصلهٔ مجازی باشد
+    "* دیوانه‌شدن",
+    # سایر
+    "*[[متنلل]]",
+]
+
+# What MediaWiki renders for the ابهام‌زدایی section (class names and
+# attributes as on the real page).
+TEST_PAGE_HTML = (
+    '<ul>'
+    '<li><a href="/wiki/%D8%B4%DB%8C%D8%B1" class="mw-disambig" title="شیر">شیر</a></li>'
+    '<li><a href="/wiki/%D8%B4%DB%8C%D8%B1" class="mw-disambig" title="شیر">حیوانی به نام شیر</a></li>'
+    '<li><a href="/wiki/%DB%B1%DB%B3%DB%B5%DB%B0" class="mw-disambig" title="۱۳۵۰">۱۳۵۰</a></li>'
+    '<li><a href="/wiki/%D9%85%D8%AA%D9%86%D9%84%D9%84" class="new" '
+    'title="متنلل (صفحه وجود ندارد)">متنلل</a></li>'
+    '</ul>'
+)
+
+
+class TestTestPage(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        # The real, static data files, with the wiki-based files pinned.
+        cls.ref = make_static_ref(blacklist=TEST_PAGE_BLACKLIST)
+        # Words the spell checker accepts: the ones in the prefix cases
+        cls.spellchecker = FakeSpellChecker(valid_words=["کشور", "آفرین"])
+
+    def findings_of(self, wikitext, html=""):
+        with mock.patch.object(proofread, "get_disambig_candidates", return_value=[]):
+            return proofread.find_issues(
+                TEST_PAGE_TITLE, "\n" + wikitext + "\n", html, self.ref, self.spellchecker)
+
+    def test_things_that_must_be_reported(self):
+        """Every case of the اشتباه section of the test page. Passes when each line
+        gives exactly the expected findings (type and text). Fails when something is
+        missed, reported with another type, or something extra is reported.
+        """
+        for wikitext, expected in SHOULD_BE_REPORTED:
+            with self.subTest(wikitext=wikitext):
+                actual = sorted((int(f["type"]), f["word"]) for f in self.findings_of(wikitext))
+                self.assertEqual(actual, sorted((int(t), w) for t, w in expected))
+
+    def test_things_that_must_not_be_reported(self):
+        """Every case of the درست section of the test page. Passes when no line gives
+        any finding. Fails when a correct text, an honorific inside a quotation, a
+        link, a template or Arabic text, slang or profanity inside a quotation, or a
+        word with a ZWNJ is reported.
+        """
+        for wikitext in SHOULD_NOT_BE_REPORTED:
+            with self.subTest(wikitext=wikitext):
+                self.assertEqual(self.findings_of(wikitext), [])
+
+    def test_prefixed_words_suggest_a_space(self):
+        """The پیشوند cases: همکشور and هزارآفرین are typos for which a spaced form is
+        suggested. Passes when the suggestions are 'هم کشور' and 'هزار آفرین'. Fails
+        when the suggestion is missing.
+        """
+        suggestions = {f["word"]: f["suggestions"]
+                       for f in self.findings_of("*همکشور\n*هزارآفرین")}
+        self.assertEqual(suggestions, {"همکشور": ["هم کشور"], "هزارآفرین": ["هزار آفرین"]})
+
+    def test_html_of_the_test_page_has_three_ambiguous_links(self):
+        """The ابهام‌زدایی section: the rendered page has three links to
+        disambiguation pages, two of them to the same page. Passes when the page
+        gives AMBIGUOUS_LINK findings for شیر and ۱۳۵۰ (once each) and not for the red
+        link. Fails otherwise.
+        """
+        findings = self.findings_of("*[[شیر]]\n*[[شیر|حیوانی به نام شیر]]\n*[[۱۳۵۰]]\n*[[متنلل]]",
+                                    TEST_PAGE_HTML)
+        self.assertEqual(words_of(findings, IssueType.AMBIGUOUS_LINK), ["شیر", "۱۳۵۰"])
+        self.assertEqual(len(findings), 2)
+
+    def test_whole_page_gives_only_the_expected_findings(self):
+        """All cases together, as on the real page (one page, many lines). Passes when
+        the findings are exactly those of the اشتباه cases and none of the درست cases
+        adds anything. Fails when cases interfere (e.g. an unbalanced quotation
+        or bracket on one line changes the result on another).
+        """
+        should = "\n".join(wikitext for wikitext, expected in SHOULD_BE_REPORTED
+                           if all(t not in (IssueType.WIKITEXT_SYNTAX, IssueType.MISSING_QUOTATION_MARK)
+                                  for t, _ in expected))
+        shouldnt = "\n".join(SHOULD_NOT_BE_REPORTED)
+        # a word is reported once per page, however often it occurs
+        expected = sorted({(int(t), w) for wikitext, exp in SHOULD_BE_REPORTED for t, w in exp
+                           if t not in (IssueType.WIKITEXT_SYNTAX, IssueType.MISSING_QUOTATION_MARK)})
+        actual = sorted((int(f["type"]), f["word"]) for f in self.findings_of(should + "\n" + shouldnt))
+        self.assertEqual(actual, expected)
+
+
 class TestWikitextCleaning(unittest.TestCase):
 
     def test_clean_wikitext_piped_link(self):
