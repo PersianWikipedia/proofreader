@@ -836,7 +836,7 @@ class TestQuotationMarks(unittest.TestCase):
             proofread.find_asymmetrical_quotation_marks(
                 "متن «[[نادرست]] و «[[چهارم درست|درست]]»"
             ),
-            ["«نادرست و "]
+            ["متن «"]  # the excerpt must not include a link: only « is left
         )
 
         # special case: currently, not caught by the algorithm
@@ -846,6 +846,21 @@ class TestQuotationMarks(unittest.TestCase):
             ),
             [],
         )
+
+    def test_excerpts_never_include_links(self):
+        """The gadget finds an excerpt in the rendered page, where a link is a separate
+        element, so an excerpt must lie in one piece of plain text. Passes when the
+        excerpt stops before a link, and, when only the mark would be left, has a
+        few plain words next to it (the list marker is not one of them). Fails when
+        the text of a link or the markup ends up in an excerpt.
+        """
+        find = proofread.find_asymmetrical_quotation_marks
+        self.assertEqual(find("* متن «متن ۱ [[متن]] متن"), ["«متن ۱ "])
+        self.assertEqual(find("متن «[[الف]] ب"), ["متن «"])
+        self.assertEqual(find("«[[الف]] ب"), ["«"])
+        self.assertEqual(find("[[الف]] ب» ج"), [" ب»"])
+        self.assertEqual(find("[[الف]]» ب [[ج]]"), ["» ب"])
+        self.assertEqual(find("[[الف|ب]] ج» د"), [" ج»"])
 
     def test_long_excerpts_are_shortened(self):
         """Excerpts of unbalanced quotes are cut to 29 characters. Passes when the excerpt has
@@ -1218,13 +1233,13 @@ class TestReportedIssueCases(unittest.TestCase):
 
     def test_quotation_mark_missing_before_a_link_and_a_digit(self):
         """متن «متن ۱ [[متن]] متن: an opening « is never closed. Passes when one
-        MISSING_QUOTATION_MARK finding with the text after the « is reported, with
-        the link replaced by its text. Fails when it is missed.
+        MISSING_QUOTATION_MARK finding is reported, with the text between the « and
+        the link (the link itself is a separate element on the page). Fails when it is
+        missed or the excerpt includes the link text.
         """
         findings = check("متن «متن ۱ [[متن]] متن", make_static_ref(),
                          FakeSpellChecker(valid_words=["متن"]))
-        self.assertEqual(words_of(findings, IssueType.MISSING_QUOTATION_MARK),
-                         ["«متن ۱ متن متن"])
+        self.assertEqual(words_of(findings, IssueType.MISSING_QUOTATION_MARK), ["«متن ۱ "])
 
     def test_honorific_inside_a_link_is_not_reported(self):
         """[[مسجد امام اصفهان]]: امام is an honorific, but here it is part of the
@@ -1300,11 +1315,11 @@ SHOULD_BE_REPORTED = [
     ("* او مردک کثافت است", [(IssueType.SUSPECTED_PROFANITY, "مردک"),
                             (IssueType.SUSPECTED_PROFANITY, "کثافت")]),
     # گیومه نامتقارن
-    ("* متن «متن ۱ [[متن]] متن", [(IssueType.MISSING_QUOTATION_MARK, "«متن ۱ متن متن")]),
+    ("* متن «متن ۱ [[متن]] متن", [(IssueType.MISSING_QUOTATION_MARK, "«متن ۱ ")]),
     ("* متن «بد و «متن خوب»", [(IssueType.MISSING_QUOTATION_MARK, "«بد و ")]),
     ("* متن «درست» و نادرست»", [(IssueType.MISSING_QUOTATION_MARK, " و نادرست»")]),
     ("* متن «[[نادرست]] و «[[چهارم درست|درست]]»",
-     [(IssueType.MISSING_QUOTATION_MARK, "«نادرست و ")]),
+     [(IssueType.MISSING_QUOTATION_MARK, "متن «")]),
     # پیشوند
     ("*همکشور", [(IssueType.TYPO, "همکشور")]),
     ("*هزارآفرین", [(IssueType.TYPO, "هزارآفرین")]),

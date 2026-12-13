@@ -449,20 +449,40 @@ def find_asymmetrical_quotation_marks(wikitext: str) -> list[str]:
     """
     output = []
 
+    # The gadget finds an excerpt by searching the text of the rendered page,
+    # where a link is a separate element. So an excerpt must not contain a
+    # link: it is cut where the first link begins (or the last one ends).
+    # If nothing but the quotation mark is left, a few words of the plain
+    # text next to it are added, so that the excerpt can be told apart.
+    def context_words(text: str, before: bool) -> str:
+        """Up to two words of plain text next to the mark."""
+        if before:
+            # the list marker of a line is not part of the text on the page
+            text = re.sub(r"^\s*[*#:;]+\s*", "", text)
+            text = re.split(r"\]\]|\}\}", text)[-1]
+        else:
+            text = re.split(r"\[\[|\{\{", text)[0]
+        words = re.findall(r"\S+\s*" if before else r"\s*\S+", text)
+        return "".join(words[-2:] if before else words[:2])
+
     # find all cases of asymterical quotation marks
     for line in wikitext.split("\n"):
         if line.count("«") > line.count("»"):
-            found = re.findall(r"(?!«[^»«]+»)(«[^»«]+)", line)
-            for excerpt in found:
-                excerpt = clean_wikitext(excerpt)
-                output.append(excerpt)
+            for match in re.finditer(r"(?!«[^»«]+»)(«[^»«]+)", line):
+                excerpt = match.group(1).split("[[")[0]
+                if excerpt.strip() == "«":
+                    excerpt = context_words(line[:match.start()], True) + excerpt
+                output.append(clean_wikitext(excerpt))
         elif line.count("«") < line.count("»"):
-            line = line[::-1]
-            found = re.findall(r"(?!»[^»«]+«)(»[^»«]+)", line)
-            for excerpt in found:
-                excerpt = excerpt[::-1]
-                excerpt = clean_wikitext(excerpt)
-                output.append(excerpt)
+            for match in re.finditer(r"(?!»[^»«]+«)(»[^»«]+)", line[::-1]):
+                excerpt = match.group(1)[::-1]
+                excerpt = excerpt.split("]]")[-1]
+                if excerpt.strip() == "»":
+                    # `match` is on the reversed line: the text that follows
+                    # the mark in the real line is what precedes it there
+                    following = line[::-1][:match.start()][::-1]
+                    excerpt = excerpt + context_words(following, False)
+                output.append(clean_wikitext(excerpt))
 
     # reduce the displayed output to the minimum necessary
     for index, item in enumerate(output):
