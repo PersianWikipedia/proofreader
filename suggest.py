@@ -4,15 +4,25 @@
 # Huji (User:Huji), 2025
 #
 # Distributed under the terms of the MIT license.
+import logging
 import os
 from functools import lru_cache
+
+log = logging.getLogger('logger')
+
+# Why Hunspell couldn't be loaded (None if it could). Without Hunspell no word
+# is ever reported as a typo, so this is made visible instead of silent.
+hunspell_error = None
 
 try:
     import hunspell
 
     hunspell_available = True
-except Exception:
+except Exception as error:
     hunspell_available = False
+    hunspell_error = repr(error)
+    log.error("Hunspell is not available, so typos will NOT be reported: %s",
+              hunspell_error)
 
 
 DICTIONARY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dict")

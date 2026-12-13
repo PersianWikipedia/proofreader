@@ -6,8 +6,11 @@
 #
 # Distributed under the terms of the MIT license.
 #
+import json
+
 from flask import Flask, Response
 from proofread import run, update_ref_data
+import suggest
 
 
 app = Flask(__name__)
@@ -20,6 +23,17 @@ def check(page: str):
     response = Response(result, content_type="application/json;charset=utf8")
     response.headers["Access-Control-Allow-Origin"] = "*"
     return response
+
+
+@app.route("/status")
+def status():
+    """Tells whether the spell checker is available. Without it, no typos are
+    reported at all."""
+    result = json.dumps({
+        "hunspell_available": suggest.hunspell_available,
+        "hunspell_error": suggest.hunspell_error,
+    })
+    return Response(result, content_type="application/json;charset=utf8")
 
 
 @app.route("/update")
